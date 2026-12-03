@@ -126,6 +126,55 @@ static void badge_display_tick(void)
     bd_ack(version, op, seq, BD_OK, op == BD_HELLO);
 }
 
+/* Touch pad: finger strokes on the Display screen go to the host as unsolicited
+ * BD events (RAM only, nothing stored). Frame: 'B','D',2,BD_EV_TOUCH, seq LE16,
+ * kind (0 down / 1 move / 2 up), x LE16, y LE16 = 11 bytes. Called by the UI task. */
+#define BD_EV_TOUCH 0x20
+static uint16_t bd_touch_seq;
+static lv_point_t bd_touch_last;
+static lv_obj_t *bd_dot;
+
+static void bd_touch_send(uint8_t kind, lv_point_t pt)
+{
+    uint8_t p[11];
+    if (pt.x < 0) pt.x = 0;
+    if (pt.x > 359) pt.x = 359;
+    if (pt.y < 0) pt.y = 0;
+    if (pt.y > 359) pt.y = 359;
+    p[0] = 'B'; p[1] = 'D'; p[2] = 2; p[3] = BD_EV_TOUCH;
+    p[4] = (uint8_t)bd_touch_seq; p[5] = (uint8_t)(bd_touch_seq >> 8);
+    p[6] = kind;
+    p[7] = (uint8_t)pt.x; p[8] = (uint8_t)(pt.x >> 8);
+    p[9] = (uint8_t)pt.y; p[10] = (uint8_t)(pt.y >> 8);
+    ++bd_touch_seq;
+    badge_display_reply(p, (u16)sizeof(p));
+}
+
+static void bd_touch_cb(lv_event_t *e)
+{
+    lv_event_code_t code = lv_event_get_code(e);
+    lv_point_t pt;
+    lv_indev_t *indev = lv_indev_get_act();
+    if (!g_badge_display_mode) return;
+    if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+        bd_touch_send(2, bd_touch_last);
+        lv_obj_add_flag(bd_dot, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    if (!indev) return;
+    lv_indev_get_point(indev, &pt);
+    if (code == LV_EVENT_PRESSED) {
+        bd_touch_send(0, pt);
+    } else if (code == LV_EVENT_PRESSING) {
+        int dx = pt.x - bd_touch_last.x, dy = pt.y - bd_touch_last.y;
+        if (dx * dx + dy * dy < 9) return; /* < 3 px: skip, keeps BLE traffic low */
+        bd_touch_send(1, pt);
+    } else return;
+    bd_touch_last = pt;
+    lv_obj_set_pos(bd_dot, pt.x - 8, pt.y - 8);
+    lv_obj_clear_flag(bd_dot, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void display_back_cb(lv_event_t *e)
 {
     (void)e;
@@ -172,6 +221,23 @@ static void display_open_cb(lv_event_t *e)
         lv_obj_remove_style_all(bd_fill);
         lv_obj_set_style_bg_opa(bd_fill, LV_OPA_COVER, 0);
         lv_obj_set_size(bd_fill, 0, 12);
+        /* The whole screen is the touch pad; the bar must not swallow presses. */
+        lv_obj_clear_flag(bd_bar, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_clear_flag(bd_fill, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(bd_screen, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(bd_screen, bd_touch_cb, LV_EVENT_PRESSED, NULL);
+        lv_obj_add_event_cb(bd_screen, bd_touch_cb, LV_EVENT_PRESSING, NULL);
+        lv_obj_add_event_cb(bd_screen, bd_touch_cb, LV_EVENT_RELEASED, NULL);
+        lv_obj_add_event_cb(bd_screen, bd_touch_cb, LV_EVENT_PRESS_LOST, NULL);
+        /* Finger marker: one small dot, hidden while not touching. */
+        bd_dot = lv_obj_create(bd_screen);
+        lv_obj_remove_style_all(bd_dot);
+        lv_obj_set_style_bg_opa(bd_dot, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(bd_dot, lv_color_hex(0x00c8a0), 0);
+        lv_obj_set_style_radius(bd_dot, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_size(bd_dot, 16, 16);
+        lv_obj_clear_flag(bd_dot, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(bd_dot, LV_OBJ_FLAG_HIDDEN);
         bd_back = lv_btn_create(bd_screen);
         lv_obj_set_size(bd_back, 1, 1);
         lv_obj_set_style_opa(bd_back, LV_OPA_TRANSP, 0);
@@ -182,7 +248,7 @@ static void display_open_cb(lv_event_t *e)
     memset(waiting, 0, sizeof(*waiting));
     waiting->background = 0x101820; waiting->foreground = 0xffffff;
     waiting->accent = 0x00c8a0; waiting->progress = 255;
-    strcpy(waiting->title, "DISPLAY"); strcpy(waiting->body, "Waiting for PC\nDisplay protocol v1/v2");
+    strcpy(waiting->title, "DISPLAY"); strcpy(waiting->body, "Waiting for PC\nDisplay protocol v1/v2\nTouch = touch pad");
     strcpy(waiting->footer, "Button 1 = back"); bd_render(waiting);
     g_badge_mouse_mode = 0;
     { extern void rcsp_hid_att_require_encryption(u8 on); rcsp_hid_att_require_encryption(0); }

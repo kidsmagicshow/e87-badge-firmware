@@ -10,6 +10,9 @@ typedef uint16_t u16;
 typedef struct { int unused; } lv_obj_t;
 typedef struct { int unused; } lv_event_t;
 typedef struct { int unused; } lv_font_t;
+typedef struct { int32_t x, y; } lv_point_t;
+typedef struct { int unused; } lv_indev_t;
+typedef int lv_event_code_t;
 static lv_font_t lv_font_montserrat_36, lv_font_montserrat_14;
 static lv_obj_t objects[10];
 static int allocations, ui_calls, radio, depth;
@@ -27,6 +30,12 @@ static int response_len;
 #define LV_OPA_TRANSP 0
 #define LV_OPA_COVER 255
 #define LV_EVENT_SHORT_CLICKED 7
+#define LV_EVENT_PRESSED 8
+#define LV_EVENT_PRESSING 9
+#define LV_EVENT_RELEASED 10
+#define LV_EVENT_PRESS_LOST 11
+#define LV_OBJ_FLAG_CLICKABLE 12
+#define LV_RADIUS_CIRCLE 0x7FFF
 #define LV_ANIM_OFF 0
 #define OS_SR_ALLOC()
 #define OS_ENTER_CRITICAL() (++depth)
@@ -55,6 +64,15 @@ STUB(lv_obj_add_event_cb, (lv_obj_t *o, void (*cb)(lv_event_t *), int e, void *d
 STUB(lv_scr_load, (lv_obj_t *o))
 STUB(kp_set_one, (lv_obj_t *o))
 STUB(kp_set_menu, (void))
+STUB(lv_obj_set_style_radius, (lv_obj_t *o, int r, int s))
+STUB(lv_obj_set_pos, (lv_obj_t *o, int x, int y))
+/* Touch stubs: the test sets the current event code and finger point. */
+static lv_event_code_t touch_code;
+static lv_point_t touch_point;
+static lv_indev_t touch_indev;
+static lv_event_code_t lv_event_get_code(lv_event_t *e) { (void)e; return touch_code; }
+static lv_indev_t *lv_indev_get_act(void) { return &touch_indev; }
+static void lv_indev_get_point(lv_indev_t *i, lv_point_t *p) { (void)i; *p = touch_point; }
 static int badge_ble_battery_gate(void) { return 0; }
 static void ble_on(void) { radio = 1; }
 static void ble_off(void) { radio = 0; }
@@ -202,7 +220,25 @@ int main(void)
       assert(response[6] == BD_OK && bd_revision == 2 && !bd_mailbox.card.title[0] &&
              bd_mailbox.card.progress == 255 && response[7] == 2); }
     display_back_cb(NULL); assert(!radio && !g_badge_display_mode && !bd_pending);
-    display_open_cb(NULL); assert(allocations == 7); /* screen reused, no new objects */
+    display_open_cb(NULL); assert(allocations == 8); /* screen reused, no new objects */
+    { /* Touch pad: down / move (>= 3 px only) / up events, coordinates clamped. */
+        uint16_t s0 = bd_touch_seq;
+        response_len = 0;
+        touch_code = LV_EVENT_PRESSED; touch_point.x = 100; touch_point.y = 200; bd_touch_cb(NULL);
+        assert(response_len == 11 && response[3] == BD_EV_TOUCH && response[6] == 0);
+        assert(response[4] == (uint8_t)s0 && response[7] == 100 && response[9] == 200);
+        response_len = 0;
+        touch_code = LV_EVENT_PRESSING; touch_point.x = 101; bd_touch_cb(NULL);
+        assert(response_len == 0); /* 1 px move is skipped */
+        touch_point.x = 400; touch_point.y = -5; bd_touch_cb(NULL);
+        assert(response_len == 11 && response[6] == 1);
+        assert((response[7] | response[8] << 8) == 359 && response[9] == 0 && response[10] == 0);
+        touch_code = LV_EVENT_RELEASED; bd_touch_cb(NULL);
+        assert(response[6] == 2 && (uint16_t)(response[4] | response[5] << 8) == (uint16_t)(s0 + 2));
+        display_back_cb(NULL); response_len = 0;
+        touch_code = LV_EVENT_PRESSED; bd_touch_cb(NULL);
+        assert(response_len == 0); /* nothing sent outside Display mode */
+    }
     puts("display native: bounds, fuzz, mailbox, acknowledgements, lifecycle OK");
     return 0;
 }
