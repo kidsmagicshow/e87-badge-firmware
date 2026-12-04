@@ -99,6 +99,8 @@ def prepare(sdk):
     ui = replace(ui, "            lv_timer_handler();\n            os_time_dly(1);",
                  "            badge_display_tick();\n            lv_timer_handler();\n            os_time_dly(1);")
     ui = replace(ui, 'lv_label_set_text(title, "BADGE TOOL");', 'lv_label_set_text(title, "");   /* SWAMI: no menu title */')
+    ui = replace(ui, 'lv_label_set_text(li, "e-badge\\n\\nButton 2 or swipe: open\\nButton 1: suspend");',
+                 'lv_label_set_text(li, "SWAMI Remote");   /* SWAMI: lock screen without a wallpaper */')
     # SWAMI buttons: asleep, Button 2 wakes straight into SWAMI; in SWAMI, Button 1 = sleep.
     ui = replace(ui, """                if (g_badge_adkey_kv != NO_KEY) {
                     badge_lock_wake();
