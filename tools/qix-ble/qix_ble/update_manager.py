@@ -239,8 +239,9 @@ class QixUpdater:
         # reassembles the frame and the 0xC3 ACK still serializes one chunk in flight.
         # QIX_OTA_SAFE=1 restores the previous 480-byte write-with-response mode.
         # Linux/macOS keep their validated mode (BlueZ long write, 1024 B).
-        fragmented = sys.platform == "win32" and os.environ.get("QIX_OTA_SAFE", "0") == "0"
-        MAX_WIRE_CHUNK = 480 if sys.platform == "win32" and not fragmented else 1024
+        fragmented = ((sys.platform == "win32" or os.environ.get("QIX_OTA_FRAGMENT", "0") == "1")
+                      and os.environ.get("QIX_OTA_SAFE", "0") == "0")  # QIX_OTA_FRAGMENT=1: same mode on macOS
+        MAX_WIRE_CHUNK = int(os.environ.get("QIX_OTA_CHUNK", 480 if sys.platform == "win32" and not fragmented else 1024))  # macOS: QIX_OTA_CHUNK=168 for one ATT write
         self.state = UpdaterState.SENDING_CHUNKS
         offset = offset_pos
         total = len(payload)
