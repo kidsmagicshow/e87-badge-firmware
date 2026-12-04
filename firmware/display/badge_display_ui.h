@@ -255,9 +255,13 @@ static void bd_touch_cb(lv_event_t *e)
     lv_obj_clear_flag(bd_dot, LV_OBJ_FLAG_HIDDEN);
 }
 
+/* SWAMI: Button 1 puts the badge to sleep; the main loop does the LCD work. */
+static volatile u8 bd_sleep_req;
+
 static void display_back_cb(lv_event_t *e)
 {
     (void)e;
+    bd_sleep_req = 1;
     {
         OS_SR_ALLOC(); OS_ENTER_CRITICAL();
         g_badge_display_mode = 0; bd_pending = 0;

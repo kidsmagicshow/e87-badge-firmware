@@ -98,6 +98,24 @@ def prepare(sdk):
                  "i == 4 ? display_open_cb : (i == 1 ? mouse_open_cb : (i == 2 ? scanner_open_cb : (i == 3 ? settings_open_cb : spoof_open_cb)))")
     ui = replace(ui, "            lv_timer_handler();\n            os_time_dly(1);",
                  "            badge_display_tick();\n            lv_timer_handler();\n            os_time_dly(1);")
+    # SWAMI buttons: asleep, Button 2 wakes straight into SWAMI; in SWAMI, Button 1 = sleep.
+    ui = replace(ui, """                if (g_badge_adkey_kv != NO_KEY) {
+                    badge_lock_wake();
+                    while (g_badge_adkey_kv != NO_KEY) { os_time_dly(2); }  /* wait for release */
+                }""", """                if (g_badge_adkey_kv != NO_KEY) {
+                    u8 wake_kv = g_badge_adkey_kv;   /* SWAMI: Button 2 wakes straight into SWAMI */
+                    badge_lock_wake();
+                    while (g_badge_adkey_kv != NO_KEY) { os_time_dly(2); }  /* wait for release */
+                    if (wake_kv == KEY_AD_NUM1) { display_open_cb(NULL); }
+                }""")
+    ui = replace(ui, "            /* Not suspended: edge-detect the two hardware buttons for lock control.",
+                 """            if (bd_sleep_req) {   /* SWAMI: Button 1 = sleep (LCD ops belong to this loop, not a callback) */
+                bd_sleep_req = 0;
+                while (g_badge_adkey_kv != NO_KEY) { os_time_dly(2); }
+                badge_lock_enter();
+                continue;
+            }
+            /* Not suspended: edge-detect the two hardware buttons for lock control.""")
     needle = "static void qix_handle_frame(u8 cmd, const u8 *p, u16 plen)\n{\n#ifdef CONFIG_BADGE_MENU"
     qix = replace(qix, needle, """static void qix_handle_frame(u8 cmd, const u8 *p, u16 plen)
 {
