@@ -160,11 +160,14 @@ def load_templates(path):
     return [(t["label"], normalize([tuple(p) for p in t["points"]])) for t in data]
 
 
-def train(reader, path, labels, repeats):
+def train(reader, path, labels, repeats, client=None):
+    from qix_ble.display import Card
     data = json.loads(path.read_text(encoding="utf8")) if path.exists() else []
     for label in labels:
         for k in range(repeats):
             print(f"Write  {label}  ({k + 1}/{repeats}) ...", flush=True)
+            if client:  # prompt on the badge itself
+                client.show(Card(title=f"WRITE {label}", body=f"{k + 1} / {repeats}", progress=None))
             points = reader.read()
             data.append({"label": label, "points": points})
             print("  ok")
@@ -210,7 +213,7 @@ def main(argv=None):
                     if frame is not None and (event := parse_touch(frame.payload)):
                         print(event, flush=True)
             elif args.command == "train":
-                train(reader, args.templates, args.labels, args.repeats)
+                train(reader, args.templates, args.labels, args.repeats, client)
             else:
                 templates = load_templates(args.templates)
                 if not templates:
