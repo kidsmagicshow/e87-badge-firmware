@@ -45,7 +45,7 @@ def test_applies_then_is_idempotent_and_checkable(sdk):
     overlay.prepare(sdk)
     assert (sdk / overlay.UI).read_bytes() == before
     ui = before.decode()
-    assert "g_menu_btns[5]" in ui and "Bluetooth Display" in ui
+    assert "g_menu_btns[5]" in ui and '"SWAMI"' in ui and "if (i < 3) { g_menu_btns[i] = NULL; continue; }" in ui
     assert "badge_display_tick();" in ui
     assert (sdk / overlay.UI).with_name("badge_display_ui.h").is_file()
     qix = (sdk / overlay.QIX).read_text(encoding="utf8")
