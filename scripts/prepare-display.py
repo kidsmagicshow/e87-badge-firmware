@@ -122,7 +122,7 @@ void badge_display_reply(const u8 *data, u16 len)
 #endif
 """
     # Validate every replacement before touching any SDK file.
-    for name in ("badge_display_protocol.h", "badge_display_ui.h"):
+    for name in ("badge_display_protocol.h", "badge_display_ui.h", "badge_swami_font.h"):
         (ROOT / "firmware/display" / name).read_bytes()
     (sdk / UI).write_text(ui, encoding="utf8", newline="\n")
     (sdk / QIX).write_text(qix, encoding="utf8", newline="\n")
@@ -132,7 +132,7 @@ void badge_display_reply(const u8 *data, u16 len)
 
 def refresh_headers(sdk):
     names = [UI, QIX]
-    for name in ("badge_display_protocol.h", "badge_display_ui.h"):
+    for name in ("badge_display_protocol.h", "badge_display_ui.h", "badge_swami_font.h"):
         target = (sdk / UI).with_name(name)
         target.write_bytes((ROOT / "firmware/display" / name).read_bytes())
         names.append(target.relative_to(sdk).as_posix())

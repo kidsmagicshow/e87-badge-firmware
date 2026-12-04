@@ -77,6 +77,57 @@ int badge_display_command(u8 cmd, const u8 *p, u16 n)
     return 1;
 }
 
+#ifdef LVGL_VERSION_MAJOR /* real LVGL only; the native test stubs have no fonts */
+#include "badge_swami_font.h"
+#define BD_SWAMI 1
+#endif
+#ifdef BD_SWAMI
+/* SWAMI: a title made only of digits and at most one '|' is drawn with the
+ * compiled-in large digits; '|' becomes a caret bar in the accent colour. */
+static lv_obj_t *bd_num, *bd_caret;
+
+static void bd_swami_render(const bd_card *c)
+{
+    char digits[BD2_TITLE_MAX + 1];
+    const char *t = c->title;
+    int n = 0, caret = -1, top, base, x;
+    const lv_font_t *f;
+    lv_font_glyph_dsc_t g;
+    lv_point_t all, pre;
+    for (; *t; ++t) {
+        if (*t >= '0' && *t <= '9') digits[n++] = *t;
+        else if (*t == '|' && caret < 0) caret = n;
+        else { n = -1; break; }
+    }
+    if (n <= 0 || n > 8) {
+        lv_obj_add_flag(bd_num, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(bd_caret, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(bd_title, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    digits[n] = 0;
+    f = n <= 4 ? bsw_big() : bsw_small();
+    lv_obj_add_flag(bd_title, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_style_text_font(bd_num, f, 0);
+    lv_obj_set_style_text_color(bd_num, lv_color_hex(c->foreground), 0);
+    lv_label_set_text(bd_num, digits);
+    lv_obj_clear_flag(bd_num, LV_OBJ_FLAG_HIDDEN);
+    if (caret < 0) { lv_obj_add_flag(bd_caret, LV_OBJ_FLAG_HIDDEN); return; }
+    lv_txt_get_size(&all, digits, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    digits[caret] = 0;
+    lv_txt_get_size(&pre, digits, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (caret == 0) pre.x = 0;
+    lv_font_get_glyph_dsc(f, &g, '0', 0);
+    base = 180 - f->line_height / 2 + f->line_height - f->base_line; /* baseline of the centred label */
+    top = base - (g.ofs_y + g.box_h) - 6;
+    x = (360 - all.x) / 2 + pre.x;
+    lv_obj_set_size(bd_caret, 5, g.box_h + 12);
+    lv_obj_set_pos(bd_caret, x - 2, top);
+    lv_obj_set_style_bg_color(bd_caret, lv_color_hex(c->accent), 0);
+    lv_obj_clear_flag(bd_caret, LV_OBJ_FLAG_HIDDEN);
+}
+#endif
+
 static void bd_render(const bd_card *c)
 {
     lv_obj_t *labels[3] = {bd_title, bd_body, bd_footer};
@@ -96,6 +147,9 @@ static void bd_render(const bd_card *c)
         if (c->progress == 0) lv_obj_add_flag(bd_fill, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_clear_flag(bd_fill, LV_OBJ_FLAG_HIDDEN);
     }
+#ifdef BD_SWAMI
+    bd_swami_render(c);
+#endif
 }
 
 static void badge_display_tick(void)
@@ -278,6 +332,16 @@ static void display_open_cb(lv_event_t *e)
                 lv_obj_add_flag(t, LV_OBJ_FLAG_HIDDEN);
             }
         }
+#ifdef BD_SWAMI
+        bd_num = lv_label_create(bd_screen);
+        lv_obj_align(bd_num, LV_ALIGN_CENTER, 0, 0);
+        lv_obj_add_flag(bd_num, LV_OBJ_FLAG_HIDDEN);
+        bd_caret = lv_obj_create(bd_screen);
+        lv_obj_remove_style_all(bd_caret);
+        lv_obj_set_style_bg_opa(bd_caret, LV_OPA_COVER, 0);
+        lv_obj_clear_flag(bd_caret, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(bd_caret, LV_OBJ_FLAG_HIDDEN);
+#endif
         bd_back = lv_btn_create(bd_screen);
         lv_obj_set_size(bd_back, 1, 1);
         lv_obj_set_style_opa(bd_back, LV_OPA_TRANSP, 0);
