@@ -182,7 +182,8 @@ static void badge_display_tick(void)
 
 /* Touch pad: finger strokes on the Display screen go to the host as unsolicited
  * BD events (RAM only, nothing stored). Frame: 'B','D',2,BD_EV_TOUCH, seq LE16,
- * kind (0 down / 1 move / 2 up), x LE16, y LE16 = 11 bytes. Called by the UI task. */
+ * kind (0 down / 1 move / 2 up / 3 Button 2 in SWAMI), x LE16, y LE16 = 11 bytes.
+ * Called by the UI task. */
 #define BD_EV_TOUCH 0x20
 #define BD_TRAIL 6 /* fading dots behind the finger marker */
 static uint16_t bd_touch_seq;
