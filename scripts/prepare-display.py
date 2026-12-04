@@ -69,11 +69,12 @@ def prepare(sdk):
     ui = replace(ui, "static void badge_menu_build(void)\n{", MARK + '\n#include "badge_display_ui.h"\n\nstatic void badge_menu_build(void)\n{')
     ui = replace(ui, "static const char *const items[4]", "static const char *const items[5]")
     ui = replace(ui, '"Bluetooth Spoofing", "Bluetooth Mouse", "Bluetooth Scanner", "Settings"',
-                 '"Bluetooth Spoofing", "Bluetooth Mouse", "Bluetooth Scanner", "Settings", "Bluetooth Display"')
+                 '"Bluetooth Spoofing", "Bluetooth Mouse", "Bluetooth Scanner", "Settings", "SWAMI"')
     ui = replace(ui, "for (int i = 0; i < 4; i++) {\n        if (g_menu_btns[i])", "for (int i = 0; i < 5; i++) {\n        if (g_menu_btns[i])")
-    ui = replace(ui, "for (int i = 0; i < 4; i++) {\n        lv_obj_t *btn = g_menu_btns[i]", "for (int i = 0; i < 5; i++) {\n        lv_obj_t *btn = g_menu_btns[i]")
-    ui = replace(ui, "lv_obj_set_size(btn, 280, 56);", "lv_obj_set_size(btn, 240, 44);")
-    ui = replace(ui, "0, 70 + i * 68);", "0, 66 + i * 50);")
+    # Menu: only SWAMI and Settings; Spoofing, Mouse and Scanner stay in the code but get no button.
+    ui = replace(ui, "for (int i = 0; i < 4; i++) {\n        lv_obj_t *btn = g_menu_btns[i]",
+                 "for (int i = 0; i < 5; i++) {\n        if (i < 3) { g_menu_btns[i] = NULL; continue; }\n        lv_obj_t *btn = g_menu_btns[i]")
+    ui = replace(ui, "0, 70 + i * 68);", "0, i == 4 ? 110 : 190);")
     ui = replace(ui, "i == 1 ? mouse_open_cb : (i == 2 ? scanner_open_cb : (i == 3 ? settings_open_cb : spoof_open_cb))",
                  "i == 4 ? display_open_cb : (i == 1 ? mouse_open_cb : (i == 2 ? scanner_open_cb : (i == 3 ? settings_open_cb : spoof_open_cb)))")
     ui = replace(ui, "            lv_timer_handler();\n            os_time_dly(1);",

@@ -14,7 +14,7 @@ typedef struct { int32_t x, y; } lv_point_t;
 typedef struct { int unused; } lv_indev_t;
 typedef int lv_event_code_t;
 static lv_font_t lv_font_montserrat_36, lv_font_montserrat_14;
-static lv_obj_t objects[10];
+static lv_obj_t objects[20];
 static int allocations, ui_calls, radio, depth;
 static lv_obj_t menu;
 static lv_obj_t *g_menu_scr = &menu;
@@ -40,7 +40,7 @@ static int response_len;
 #define OS_SR_ALLOC()
 #define OS_ENTER_CRITICAL() (++depth)
 #define OS_EXIT_CRITICAL() (--depth)
-static lv_obj_t *new_obj(lv_obj_t *parent) { (void)parent; ++ui_calls; assert(allocations < 10); return &objects[allocations++]; }
+static lv_obj_t *new_obj(lv_obj_t *parent) { (void)parent; ++ui_calls; assert(allocations < 20); return &objects[allocations++]; }
 #define lv_obj_create new_obj
 #define lv_label_create new_obj
 #define lv_btn_create new_obj
@@ -220,7 +220,7 @@ int main(void)
       assert(response[6] == BD_OK && bd_revision == 2 && !bd_mailbox.card.title[0] &&
              bd_mailbox.card.progress == 255 && response[7] == 2); }
     display_back_cb(NULL); assert(!radio && !g_badge_display_mode && !bd_pending);
-    display_open_cb(NULL); assert(allocations == 8); /* screen reused, no new objects */
+    display_open_cb(NULL); assert(allocations == 8 + BD_TRAIL); /* screen reused, no new objects */
     { /* Touch pad: down / move (>= 3 px only) / up events, coordinates clamped. */
         uint16_t s0 = bd_touch_seq;
         response_len = 0;

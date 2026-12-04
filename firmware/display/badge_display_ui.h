@@ -130,9 +130,32 @@ static void badge_display_tick(void)
  * BD events (RAM only, nothing stored). Frame: 'B','D',2,BD_EV_TOUCH, seq LE16,
  * kind (0 down / 1 move / 2 up), x LE16, y LE16 = 11 bytes. Called by the UI task. */
 #define BD_EV_TOUCH 0x20
+#define BD_TRAIL 6 /* fading dots behind the finger marker */
 static uint16_t bd_touch_seq;
 static lv_point_t bd_touch_last;
-static lv_obj_t *bd_dot;
+static lv_obj_t *bd_dot, *bd_trail[BD_TRAIL];
+static lv_point_t bd_trail_pt[BD_TRAIL];
+static uint8_t bd_trail_n;
+
+/* Trail: dot i sits where the marker was i+1 moves ago, smaller and fainter. */
+static void bd_trail_update(lv_point_t pt, int reset)
+{
+    int i;
+    if (reset) bd_trail_n = 0;
+    else {
+        for (i = BD_TRAIL - 1; i > 0; --i) bd_trail_pt[i] = bd_trail_pt[i - 1];
+        bd_trail_pt[0] = bd_touch_last;
+        if (bd_trail_n < BD_TRAIL) ++bd_trail_n;
+    }
+    for (i = 0; i < BD_TRAIL; ++i) {
+        int r = 6 - i;
+        if (i < bd_trail_n) {
+            lv_obj_set_pos(bd_trail[i], bd_trail_pt[i].x - r, bd_trail_pt[i].y - r);
+            lv_obj_clear_flag(bd_trail[i], LV_OBJ_FLAG_HIDDEN);
+        } else lv_obj_add_flag(bd_trail[i], LV_OBJ_FLAG_HIDDEN);
+    }
+    (void)pt;
+}
 
 static void bd_touch_send(uint8_t kind, lv_point_t pt)
 {
@@ -159,16 +182,19 @@ static void bd_touch_cb(lv_event_t *e)
     if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
         bd_touch_send(2, bd_touch_last);
         lv_obj_add_flag(bd_dot, LV_OBJ_FLAG_HIDDEN);
+        bd_trail_update(bd_touch_last, 1);
         return;
     }
     if (!indev) return;
     lv_indev_get_point(indev, &pt);
     if (code == LV_EVENT_PRESSED) {
         bd_touch_send(0, pt);
+        bd_trail_update(pt, 1);
     } else if (code == LV_EVENT_PRESSING) {
         int dx = pt.x - bd_touch_last.x, dy = pt.y - bd_touch_last.y;
         if (dx * dx + dy * dy < 9) return; /* < 3 px: skip, keeps BLE traffic low */
         bd_touch_send(1, pt);
+        bd_trail_update(pt, 0);
     } else return;
     bd_touch_last = pt;
     lv_obj_set_pos(bd_dot, pt.x - 8, pt.y - 8);
@@ -205,8 +231,8 @@ static void display_open_cb(lv_event_t *e)
     if (!bd_screen) {
         bd_screen = lv_obj_create(NULL);
         lv_obj_clear_flag(bd_screen, LV_OBJ_FLAG_SCROLLABLE);
-        bd_title = bd_label(66, 72); /* bd_render below selects the title font. */
-        bd_body = bd_label(148, 56); bd_footer = bd_label(246, 44);
+        bd_title = bd_label(144, 72); /* centred: the host shows the number here */ /* bd_render below selects the title font. */
+        bd_body = bd_label(222, 56); bd_footer = bd_label(282, 44);
         lv_obj_set_style_text_font(bd_body, bd_text_font(), 0);
         lv_obj_set_style_text_font(bd_footer, bd_text_font(), 0);
         /* Basic objects: upstream disables LV_USE_BAR to save code space. */
@@ -238,6 +264,20 @@ static void display_open_cb(lv_event_t *e)
         lv_obj_set_size(bd_dot, 16, 16);
         lv_obj_clear_flag(bd_dot, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_flag(bd_dot, LV_OBJ_FLAG_HIDDEN);
+        {
+            static const uint8_t opa[BD_TRAIL] = {200, 160, 120, 90, 60, 40};
+            int i;
+            for (i = 0; i < BD_TRAIL; ++i) {
+                lv_obj_t *t = bd_trail[i] = lv_obj_create(bd_screen);
+                lv_obj_remove_style_all(t);
+                lv_obj_set_style_bg_opa(t, opa[i], 0);
+                lv_obj_set_style_bg_color(t, lv_color_hex(0x00c8a0), 0);
+                lv_obj_set_style_radius(t, LV_RADIUS_CIRCLE, 0);
+                lv_obj_set_size(t, 12 - 2 * i, 12 - 2 * i);
+                lv_obj_clear_flag(t, LV_OBJ_FLAG_CLICKABLE);
+                lv_obj_add_flag(t, LV_OBJ_FLAG_HIDDEN);
+            }
+        }
         bd_back = lv_btn_create(bd_screen);
         lv_obj_set_size(bd_back, 1, 1);
         lv_obj_set_style_opa(bd_back, LV_OPA_TRANSP, 0);
@@ -246,10 +286,10 @@ static void display_open_cb(lv_event_t *e)
     /* Display mode is off here, so the BLE task cannot claim the mailbox: reuse it
      * as scratch for the waiting card instead of a ~370-byte stack copy. */
     memset(waiting, 0, sizeof(*waiting));
-    waiting->background = 0x101820; waiting->foreground = 0xffffff;
+    /* SWAMI: a clean black screen; only the finger marker and the host's number. */
+    waiting->background = 0x000000; waiting->foreground = 0xffffff;
     waiting->accent = 0x00c8a0; waiting->progress = 255;
-    strcpy(waiting->title, "DISPLAY"); strcpy(waiting->body, "Waiting for PC\nDisplay protocol v1/v2\nTouch = touch pad");
-    strcpy(waiting->footer, "Button 1 = back"); bd_render(waiting);
+    bd_render(waiting);
     g_badge_mouse_mode = 0;
     { extern void rcsp_hid_att_require_encryption(u8 on); rcsp_hid_att_require_encryption(0); }
     bd_pending = 0; g_badge_display_mode = 1;
