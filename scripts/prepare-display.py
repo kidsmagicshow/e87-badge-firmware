@@ -112,6 +112,12 @@ def prepare(sdk):
         return;
     }
     if (cmd == 0x90) { badge_display_command(cmd, p, plen); return; }""")
+    # Fast OTA (owner-approved): like the SDK's own RCSP updater (rcsp_ch_loader_download.c),
+    # ask for 15 ms / latency 0 when an update starts. The default latency 30 let the badge
+    # skip up to ~465 ms of connection events per chunk (hypothesis from the 0.47 s/chunk rate).
+    qix = replace(qix, "        qix_ota_total  = p[13] | (p[14] << 8) | (p[15] << 16) | ((u32)p[16] << 24);\n        qix_ota_offset = 0;\n",
+                  "        qix_ota_total  = p[13] | (p[14] << 8) | (p[15] << 16) | ((u32)p[16] << 24);\n        qix_ota_offset = 0;\n"
+                  "        { extern void notify_update_connect_parameter(u8 table_index); notify_update_connect_parameter(3); } /* fast OTA: 15 ms, latency 0 */\n")
     # qix_send_frame is private; expose only the dedicated response opcode.
     qix += """
 #ifdef CONFIG_BADGE_MENU

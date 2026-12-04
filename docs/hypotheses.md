@@ -6,6 +6,13 @@ next person from chasing them again. Newest incident first.
 Status: **open** (not yet tested), **supported** (evidence agrees, not proven),
 **confirmed** (measured), **rejected** (evidence contradicts).
 
+## 2026-12-04: OTA from macOS takes ~55 min (0.47 s per 168-byte chunk)
+
+| Hypothesis | Status | Evidence / how to test |
+|---|---|---|
+| The connection's peripheral latency (30 at 15 ms, from `connection_param_table`) lets the badge skip up to ~465 ms of events, so every chunk round trip waits for the badge to wake | open | 0.47 s/chunk matches 31 x 15 ms. The SDK's own RCSP updater calls `notify_update_connect_parameter(3)` (15 ms, latency 0) when a transfer starts; `feat/swami` does the same on `REQ_UPDATE`. Test: flash once with it, then time the next flash. |
+| macOS cannot use the fragmented write-without-response mode | open | Fragmented 1024-byte chunks: the first chunk was never acknowledged (twice). 336-byte chunks worked but took ~2 s each. Retest after the latency change. |
+
 ## 2026-11-09: hang after waking on USB
 
 Symptom: badge suspended with Button 1 while charging at 100%, woken with Button 2. Screen
