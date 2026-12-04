@@ -48,7 +48,26 @@ def replace(text, old, new, count=1):
     return text.replace(old, new)
 
 
+ADKEY = "SDK/apps/watch/board/adkey_config.c"
+PINR_OFF = "platform_data.long_press_enable = 0;   // no HW long-press reset (avoids accidental resets when holding a navigation button)"
+PINR_ON = ("platform_data.long_press_enable = 1;   /* hardware reset: hold a button 8 s (PMU pin reset on PB7, "
+           "works even when the CPU is hung; stock firmware had it on) */")
+
+
+def enable_button_reset(sdk):
+    """Turn the stock 8 s button-hold PMU reset back on (adkey.c calls gpio_longpress_pin0_reset_config)."""
+    path = sdk / ADKEY
+    if not path.exists():  # unit-test fixtures carry only the UI files
+        return
+    text = path.read_text(encoding="utf8")
+    if PINR_ON in text:
+        return
+    path.write_text(replace(text, PINR_OFF, PINR_ON), encoding="utf8", newline="\n")
+    print("Button-hold reset (8 s) enabled")
+
+
 def prepare(sdk):
+    enable_button_reset(sdk)
     ui = (sdk / UI).read_text(encoding="utf8")
     qix = (sdk / QIX).read_text(encoding="utf8")
     if (MARK in ui) != (MARK in qix):
