@@ -6,6 +6,18 @@ next person from chasing them again. Newest incident first.
 Status: **open** (not yet tested), **supported** (evidence agrees, not proven),
 **confirmed** (measured), **rejected** (evidence contradicts).
 
+## 2026-12-14: the 8 s button-hold reset leaves the badge unbootable
+
+Symptom (feat/swami, swami-v7, hardware): the Settings -> Update screen stopped advertising and froze.
+Holding a button for 8-10 s turned the screen off. After that a short press (or plugging in USB)
+lit the backlight, but the screen stayed blank and the badge did not advertise in SWAMI.
+A second hold changed nothing. Only disconnecting the battery restored a normal boot to the menu.
+
+| Hypothesis | Status | Evidence / how to test |
+|---|---|---|
+| The PINR long-press acts as a PMU power-off/reset that does not reset the LCD panel or the PMU state the boot relies on, so the next power-on stalls before the UI | open | Backlight without image and no BLE fit an early-boot stall. A battery disconnect, a full power cycle, cleared it. Not measured. |
+| The button-hold reset helps recover from hangs | rejected on this unit | It turned a hung badge into one that does not boot; recovery still needed a battery disconnect. |
+
 ## 2026-12-04: OTA from macOS takes ~55 min (0.47 s per 168-byte chunk)
 
 | Hypothesis | Status | Evidence / how to test |
