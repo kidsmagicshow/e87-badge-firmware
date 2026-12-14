@@ -60,7 +60,7 @@ CHORD_CODE = CHORD_ANCHOR + """    """ + CHORD_MARK + """
      * flash (g_badge_update_active: firmware OTA or raw/resource writes). */
     {
         static u16 chord_scans;
-        static u8 chord_armed;
+        static u8 chord_armed, chord_gap;
 #ifdef CONFIG_BADGE_MENU
         extern volatile u8 g_badge_update_active;
         u8 busy = g_badge_update_active;
@@ -68,15 +68,30 @@ CHORD_CODE = CHORD_ANCHOR + """    """ + CHORD_MARK + """
         u8 busy = 0;
 #endif
         u8 both = pb7_low && ad_data > 8 && ad_data <= __this->ad_value[0] && __this->key_value[0] == KEY_AD_NUM2;
+        /* Hardware check 2026-12-14: 5 s did not fire, 10 s did once, then not again. The
+         * contacts bounce while both are held (the AD jumps above the "both" level) and the
+         * presses are rarely simultaneous, so a strict count kept restarting. Now: the count
+         * starts at the first "both" sample, keeps running through bounces up to 0.5 s, and
+         * restarts only after 0.5 s without "both". */
         if (!pb7_low && ad_data >= 3600) {
             chord_armed = 1;
             chord_scans = 0;
-        } else if (!both || busy || !chord_armed) {
+            chord_gap = 0;
+        } else if (busy || !chord_armed) {
             chord_scans = 0;
-        } else if (++chord_scans >= 500) {   /* 5 s at 10 ms per scan */
-            extern void cpu_reset(void);
-            chord_armed = 0;
-            cpu_reset();
+            chord_gap = 0;
+        } else if (both || chord_scans) {
+            if (both) {
+                chord_gap = 0;
+            } else if (++chord_gap > 50) {   /* 0.5 s without "both": start over */
+                chord_scans = 0;
+                chord_gap = 0;
+            }
+            if ((both || chord_scans) && ++chord_scans >= 500) {   /* 5 s at 10 ms per scan */
+                extern void cpu_reset(void);
+                chord_armed = 0;
+                cpu_reset();
+            }
         }
     }
 """
