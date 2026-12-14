@@ -48,26 +48,54 @@ def replace(text, old, new, count=1):
     return text.replace(old, new)
 
 
-ADKEY = "SDK/apps/watch/board/adkey_config.c"
-PINR_OFF = "platform_data.long_press_enable = 0;   // no HW long-press reset (avoids accidental resets when holding a navigation button)"
-PINR_ON = ("platform_data.long_press_enable = 1;   /* hardware reset: hold a button 8 s (PMU pin reset on PB7, "
-           "works even when the CPU is hung; stock firmware had it on) */")
+ADKEY_SCAN = "SDK/apps/common/device/key/adkey.c"
+CHORD_MARK = "/* SWAMI: two-button restart */"
+CHORD_ANCHOR = "    u8 need    = pb7_low ? BADGE_ADKEY_PRESS_DEBOUNCE_FAST : BADGE_ADKEY_PRESS_DEBOUNCE;\n"
+CHORD_CODE = CHORD_ANCHOR + """    """ + CHORD_MARK + """
+    /* Hold BOTH buttons for 5 s -> cpu_reset(), a normal software chip reset (owner-approved,
+     * after guilhem/jieli-ble-badge PR #5). Runs here, in the key-scan timer, so it works while
+     * the UI task is stuck. The stock PMU 8 s pin reset stays off: on hardware it left the badge
+     * unbootable until the battery was disconnected (docs/hypotheses.md, 2026-12-14).
+     * Needs a full release after boot first, and never fires while a BLE upload is writing
+     * flash (g_badge_update_active: firmware OTA or raw/resource writes). */
+    {
+        static u16 chord_scans;
+        static u8 chord_armed;
+#ifdef CONFIG_BADGE_MENU
+        extern volatile u8 g_badge_update_active;
+        u8 busy = g_badge_update_active;
+#else
+        u8 busy = 0;
+#endif
+        u8 both = pb7_low && ad_data > 8 && ad_data <= __this->ad_value[0] && __this->key_value[0] == KEY_AD_NUM2;
+        if (!pb7_low && ad_data >= 3600) {
+            chord_armed = 1;
+            chord_scans = 0;
+        } else if (!both || busy || !chord_armed) {
+            chord_scans = 0;
+        } else if (++chord_scans >= 500) {   /* 5 s at 10 ms per scan */
+            extern void cpu_reset(void);
+            chord_armed = 0;
+            cpu_reset();
+        }
+    }
+"""
 
 
-def enable_button_reset(sdk):
-    """Turn the stock 8 s button-hold PMU reset back on (adkey.c calls gpio_longpress_pin0_reset_config)."""
-    path = sdk / ADKEY
+def enable_two_button_reset(sdk):
+    """Both buttons held 5 s -> software chip reset from the key scan (not the PMU pin reset)."""
+    path = sdk / ADKEY_SCAN
     if not path.exists():  # unit-test fixtures carry only the UI files
         return
     text = path.read_text(encoding="utf8")
-    if PINR_ON in text:
+    if CHORD_MARK in text:
         return
-    path.write_text(replace(text, PINR_OFF, PINR_ON), encoding="utf8", newline="\n")
-    print("Button-hold reset (8 s) enabled")
+    path.write_text(replace(text, CHORD_ANCHOR, CHORD_CODE), encoding="utf8", newline="\n")
+    print("Two-button restart (5 s) enabled")
 
 
 def prepare(sdk):
-    enable_button_reset(sdk)
+    enable_two_button_reset(sdk)
     ui = (sdk / UI).read_text(encoding="utf8")
     qix = (sdk / QIX).read_text(encoding="utf8")
     if (MARK in ui) != (MARK in qix):
@@ -146,7 +174,8 @@ def prepare(sdk):
     # skip up to ~465 ms of connection events per chunk (hypothesis from the 0.47 s/chunk rate).
     qix = replace(qix, "        qix_ota_total  = p[13] | (p[14] << 8) | (p[15] << 16) | ((u32)p[16] << 24);\n        qix_ota_offset = 0;\n",
                   "        qix_ota_total  = p[13] | (p[14] << 8) | (p[15] << 16) | ((u32)p[16] << 24);\n        qix_ota_offset = 0;\n"
-                  "        { extern void notify_update_connect_parameter(u8 table_index); notify_update_connect_parameter(3); } /* fast OTA: 15 ms, latency 0 */\n")
+                  "        { extern void notify_update_connect_parameter(u8 table_index); notify_update_connect_parameter(3); } /* fast OTA: 15 ms, latency 0 */\n"
+                  "        { extern volatile u8 g_badge_update_active; g_badge_update_active = 1; } /* upload running: no two-button restart; cleared on disconnect */\n")
     # qix_send_frame is private; expose only the dedicated response opcode.
     qix += """
 #ifdef CONFIG_BADGE_MENU
