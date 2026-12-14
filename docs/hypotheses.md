@@ -10,7 +10,7 @@ Status: **open** (not yet tested), **supported** (evidence agrees, not proven),
 
 | Hypothesis | Status | Evidence / how to test |
 |---|---|---|
-| The connection's peripheral latency (30 at 15 ms, from `connection_param_table`) lets the badge skip up to ~465 ms of events, so every chunk round trip waits for the badge to wake | open | 0.47 s/chunk matches 31 x 15 ms. The SDK's own RCSP updater calls `notify_update_connect_parameter(3)` (15 ms, latency 0) when a transfer starts; `feat/swami` does the same on `REQ_UPDATE`. Test: flash once with it, then time the next flash. |
+| The connection's peripheral latency (30 at 15 ms, from `connection_param_table`) lets the badge skip up to ~465 ms of events, so every chunk round trip waits for the badge to wake | confirmed | 0.47 s/chunk matches 31 x 15 ms. The SDK's own RCSP updater calls `notify_update_connect_parameter(3)` (15 ms, latency 0) when a transfer starts; `feat/swami` does the same on `REQ_UPDATE`. Measured 2026-12-14 on hardware, same 1054 KB image, 168-byte chunks from macOS: from the old Update screen 4347 s (0.2 KB/s); from the `feat/swami` Update screen 543 s (1.9 KB/s), 8x faster. |
 | macOS cannot use the fragmented write-without-response mode | open | Fragmented 1024-byte chunks: the first chunk was never acknowledged (twice). 336-byte chunks worked but took ~2 s each. Retest after the latency change. |
 
 ## 2026-11-09: hang after waking on USB
