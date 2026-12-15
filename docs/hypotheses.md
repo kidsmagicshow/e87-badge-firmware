@@ -6,6 +6,16 @@ next person from chasing them again. Newest incident first.
 Status: **open** (not yet tested), **supported** (evidence agrees, not proven),
 **confirmed** (measured), **rejected** (evidence contradicts).
 
+## 2026-12-15: can the E87 really power off and turn back on with a button?
+
+Question: the custom firmware has no power-off, only a screen-off sleep with the CPU running.
+Code reading only; nothing was built or tried on hardware.
+
+| Hypothesis | Status | Evidence / how to test |
+|---|---|---|
+| The stock firmware had a software power-off with button wake | open | The stock E87 dump contains "Shutdown" and "Do you want to shut it off?", but the string table may be shared between products. The pinned SDK registers PB7, the line of both buttons, as a falling-edge wakeup source (`key_wakeup.c`). |
+| After soft power-off a button press does start the chip, but the panel stays dark because its state was not reset | open | Upstream reports that a button did not boot the badge after `power_set_soft_poweroff()`. After the PMU 8 s reset on this unit a press lit the backlight with no image, so some code was running. Test only with the owner's approval and a second wake source (timer), so a failed button wake does not strand the badge. |
+
 ## 2026-12-14: the 8 s button-hold reset leaves the badge unbootable
 
 Symptom (feat/swami, swami-v7, hardware): the Settings -> Update screen stopped advertising and froze.
