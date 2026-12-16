@@ -170,7 +170,10 @@ static void badge_display_tick(void)
         memset(&bd_mailbox.card, 0, sizeof(bd_mailbox.card));
         bd_mailbox.card.progress = 255;
     }
-    if (op == BD_CARD || op == BD_CLEAR) { bd_render(&bd_mailbox.card); ++bd_revision; }
+    if (op == BD_CARD || op == BD_CLEAR) {
+        bd_render(&bd_mailbox.card); ++bd_revision;
+        lv_disp_trig_activity(NULL);   /* a new text restarts the auto-sleep countdown */
+    }
     {
         OS_SR_ALLOC();
         OS_ENTER_CRITICAL();

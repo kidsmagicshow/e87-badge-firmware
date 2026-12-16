@@ -104,3 +104,12 @@ identifiers remain unchanged. Hosts may cache a previously paired device name.
 
 The build workflow neither reads nor uploads device personalization. The SDK,
 overlay manifest and generated private blobs must not be added to Git.
+
+## Safety net and auto-sleep
+
+`badge_safety.h` pulls the panel TE pin down during sleep, counts TE interrupts and resets the
+chip when the UI loop stalls for about a minute (exempt on the Update screen). Read-only
+diagnostics: `python -m qix_ble.safety ADDRESS` with SWAMI or Update open.
+After 5 minutes without touch, keys or a new card the badge switches off the screen and
+Bluetooth; a button wakes it. The Update screen and uploads never auto-sleep.
+Status: see `docs/hypotheses.md`, 2026-12-16; not yet tested on hardware.

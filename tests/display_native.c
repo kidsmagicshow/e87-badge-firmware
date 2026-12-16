@@ -78,6 +78,8 @@ static void ble_on(void) { radio = 1; }
 static void ble_off(void) { radio = 0; }
 void rcsp_hid_att_require_encryption(u8 on) { (void)on; }
 void badge_display_reply(const u8 *p, u16 n) { assert(n <= sizeof(response)); memcpy(response,p,n); response_len=n; }
+static int activity;
+static void lv_disp_trig_activity(void *d) { (void)d; ++activity; }
 #include "badge_display_ui.h"
 
 /* Test glyph set: ASCII plus Cyrillic U+0410..U+044F (as if a font pack were loaded). */
@@ -158,6 +160,13 @@ int main(void)
     uint8_t hello[] = {'B','D',1,1,7,0};
     uint8_t card[227] = {'B','D',1,2,8,0, 1,2,3, 4,5,6, 7,8,9, 42,48,96,64};
     memset(card+19, 'A', 208);
+    /* Auto-sleep: only after 5 idle minutes; keys, Update and uploads restart the countdown. */
+    assert(bd_auto_sleep(0, 0, 0, 0) == 0);
+    assert(bd_auto_sleep(BD_AUTO_SLEEP_MS - 1, 0, 0, 0) == 0);
+    assert(bd_auto_sleep(BD_AUTO_SLEEP_MS, 0, 0, 0) == 1);
+    assert(bd_auto_sleep(0xffffffffu, 1, 0, 0) == -1);
+    assert(bd_auto_sleep(0xffffffffu, 0, 1, 0) == -1);
+    assert(bd_auto_sleep(0xffffffffu, 0, 0, 1) == -1);
     assert(bd_decode(NULL, 6, &out) == BD_BAD_PACKET);
     assert(bd_decode(hello, sizeof(hello), NULL) == BD_BAD_PACKET);
     assert(bd_decode(card, sizeof(card), &out) == BD_OK);

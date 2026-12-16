@@ -163,13 +163,27 @@ def prepare(sdk):
                     if (wake_kv == KEY_AD_NUM1) { display_open_cb(NULL); }
                 }""")
     ui = replace(ui, "            /* Not suspended: edge-detect the two hardware buttons for lock control.",
-                 """            if (bd_sleep_req) {   /* SWAMI: Button 1 = sleep (LCD ops belong to this loop, not a callback) */
+                 """            {   /* Auto-sleep after 5 min of inactivity (bd_auto_sleep) */
+                int idle = bd_auto_sleep(lv_disp_get_inactive_time(NULL), g_badge_adkey_kv != NO_KEY,
+                                         g_on_update_scr, g_badge_update_active);
+                if (idle < 0) {
+                    lv_disp_trig_activity(NULL);
+                } else if (idle) {
+                    if (g_badge_display_mode) { display_back_cb(NULL); }   /* SWAMI: radio off too */
+                    bd_sleep_req = 1;
+                }
+            }
+            if (bd_sleep_req) {   /* SWAMI: Button 1 = sleep (LCD ops belong to this loop, not a callback) */
                 bd_sleep_req = 0;
                 while (g_badge_adkey_kv != NO_KEY) { os_time_dly(2); }
                 badge_lock_enter();
                 continue;
             }
             /* Not suspended: edge-detect the two hardware buttons for lock control.""")
+    # A wake starts a fresh auto-sleep countdown: the idle time grew during the sleep.
+    ui = replace(ui, "    g_badge_locked = 0;           /* the main loop resumes -> renders the lock image */\n",
+                 "    g_badge_locked = 0;           /* the main loop resumes -> renders the lock image */\n"
+                 "    lv_disp_trig_activity(NULL);  /* restart the auto-sleep countdown */\n")
     needle = "static void qix_handle_frame(u8 cmd, const u8 *p, u16 plen)\n{\n#ifdef CONFIG_BADGE_MENU"
     qix = replace(qix, needle, """static void qix_handle_frame(u8 cmd, const u8 *p, u16 plen)
 {

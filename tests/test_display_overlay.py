@@ -47,6 +47,12 @@ def test_applies_then_is_idempotent_and_checkable(sdk):
     ui = before.decode()
     assert "g_menu_btns[5]" in ui and '"SWAMI"' in ui and "if (i < 3) { g_menu_btns[i] = NULL; continue; }" in ui
     assert "badge_display_tick();" in ui
+    # Auto-sleep: decided in the awake part of the main loop, before the sleep request is served.
+    loop = ui[ui.index("if (g_badge_locked) {\n                /* Suspended"):]
+    assert loop.index("continue;") < loop.index("bd_auto_sleep(") < loop.index("if (bd_sleep_req) {")
+    assert "g_on_update_scr, g_badge_update_active);" in loop
+    wake = ui[ui.index("static void badge_lock_wake(void)"):ui.index("/* Any swipe on the lock image")]
+    assert wake.count("lv_disp_trig_activity(NULL);") == 1
     assert (sdk / overlay.UI).with_name("badge_display_ui.h").is_file()
     qix = (sdk / overlay.QIX).read_text(encoding="utf8")
     assert qix.index("if (g_badge_display_mode)") < qix.index("if (qix_raw_flash_handle(")

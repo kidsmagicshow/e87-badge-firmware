@@ -6,6 +6,25 @@ next person from chasing them again. Newest incident first.
 Status: **open** (not yet tested), **supported** (evidence agrees, not proven),
 **confirmed** (measured), **rejected** (evidence contradicts).
 
+## 2026-12-16: battery almost empty after one night with the screen off
+
+Symptom (feat/swami, swami-v8, hardware, owner's report): screen off overnight, battery nearly
+empty in the morning. The start level was not recorded. That build had no `badge_safety.h`.
+
+| Hypothesis | Status | Evidence / how to test |
+|---|---|---|
+| TE pin interrupt storm while the panel is off (see 2026-11-09) | open | The guard was missing from feat/swami; swami-v10 adds it. Test: suspend for an hour or overnight, note the battery before and after, then read `last_sleep` with `python -m qix_ble.safety ADDRESS`. |
+| The CPU never enters a low-power mode in our sleep (`TCFG_LOWPOWER_LOWPOWER_SEL 0`, 30 ms poll), so some drain remains even without a storm | open | Code reading only. Compare the drain after the guard. Modes 1/2 are untested on this board and need the owner's approval. |
+| The badge was left awake | open | There was no inactivity timeout. swami-v10 sleeps after 5 min without touch, keys or a new card (never on the Update screen). |
+
+Power-off control: researched, left out of swami-v10, because no wake source is proven.
+
+| Hypothesis | Status | Evidence / how to test |
+|---|---|---|
+| `check_power_on_key()` (AD < 10, our buttons read 279-737) powers the badge off again after a key wake | rejected for this build | Code reading: `TCFG_AUTO_POWERON_ENABLE 1` returns from `app_poweron_check()` before that check. |
+| With the 10K pull-up of `key_wakeup.c` a pressed button is not a valid low on PB7 | open | From the measured AD values the buttons are ~11K, ~22K and ~7K to ground. With 10K that gives about 1.1-2.2 V (vendor docs: avoid 1.3-1.7 V); with 100K about 0.2-0.6 V. `adkey_init()` later selects 100K, so which pull is active in soft-off is not known. |
+| The chip wakes but the panel is not re-initialised | open | Same picture as after the PMU reset on 2026-12-14: backlight, no image. |
+
 ## 2026-12-15: can the E87 really power off and turn back on with a button?
 
 Question: the custom firmware has no power-off, only a screen-off sleep with the CPU running.

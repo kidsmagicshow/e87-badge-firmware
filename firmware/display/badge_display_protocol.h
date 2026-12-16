@@ -110,4 +110,14 @@ static int bd_decode(const uint8_t *p, unsigned n, bd_request *out)
     if (!out) return BD_BAD_PACKET;
     return bd_decode_ex(p, n, out, bd_ascii_glyph);
 }
+/* Auto-sleep: panel and Bluetooth off after 5 min without touch, keys or a new card.
+ * Returns 1 = sleep now, -1 = in use or exempt (restart the countdown), 0 = keep counting.
+ * Never while the Update screen is open or an upload is writing flash. */
+#define BD_AUTO_SLEEP_MS (5u * 60u * 1000u)
+static inline int bd_auto_sleep(uint32_t inactive_ms, int key_down, int update_screen, int update_active)
+{
+    if (key_down || update_screen || update_active) return -1;
+    return inactive_ms >= BD_AUTO_SLEEP_MS;
+}
+
 #endif

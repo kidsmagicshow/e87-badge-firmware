@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +19,9 @@ ADV = "SDK/apps/common/third_party_profile/jieli/rcsp/adv/ble_rcsp_adv.c"
 CFG = "SDK/apps/watch/user_cfg.c"
 QIX = "SDK/apps/common/third_party_profile/jieli/rcsp/qix_ota_server.c"
 CONF = "SDK/apps/common/ui/lvgl_v8/lv_conf.h"
+SDK_CONFIG = "SDK/apps/watch/board/br35/sdk_config.h"
+BOARD_CFG = "SDK/apps/watch/board/br35/board_ac707n_demo/board_ac707n_demo_cfg.h"
+APP_MAIN = "SDK/apps/watch/app_main.c"
 MANIFEST = ".badge-system-overlay.json"
 HEADERS = {
     "badge_system_ui.h": str(Path(UI).with_name("badge_system_ui.h")),
@@ -25,6 +29,7 @@ HEADERS = {
     "badge_identity.h": str(Path(CFG).with_name("badge_identity.h")),
     "badge_wallpaper.h": str(Path(UI).with_name("badge_wallpaper.h")),
     "badge_fonts.h": str(Path(UI).with_name("badge_fonts.h")),
+    "badge_safety.h": str(Path(UI).with_name("badge_safety.h")),
     "badge_resources_wire.h": str(Path(QIX).with_name("badge_resources_wire.h")),
 }
 RESOURCE_TARGETS = [str(Path(name).with_name("badge_resources.h")) for name in (UI, CFG, QIX)]
@@ -71,6 +76,20 @@ def prepare(sdk):
     ui, adv, cfg, qix, conf = (originals[name].decode("utf8") for name in (UI, ADV, CFG, QIX, CONF))
     if any(MARK in text for text in (ui, adv, cfg)):
         raise ValueError("Partial system overlay detected")
+    # badge_safety.h hardcodes the panel TE pin and relies on the SDK arming its
+    # interrupt; refuse to build if the board configuration says otherwise.
+    for name, needle in ((SDK_CONFIG, "#define TCFG_LCD_PIN_TE IO_PORTC_00 "),
+                         (BOARD_CFG, "#define TCFG_LCD_TE_USED_PEND 1\n"),
+                         (BOARD_CFG, "#define TCFG_LCD_TE_IO      TCFG_LCD_PIN_TE\n")):
+        if needle not in (sdk / name).read_text(encoding="utf8", errors="replace").replace("\r\n", "\n"):
+            raise ValueError(f"TE pin configuration changed in {name}; review badge_safety.h")
+    # The safety watchdog resets by disabling interrupts and letting the SDK's
+    # hardware watchdog fire (badge_safety.h, bs_reset). Refuse to build without it.
+    for name, pattern in ((BOARD_CFG, r"^#define\s+WDT_APP_INIT_TIME\s+WDT_16S\b"),
+                          (BOARD_CFG, r"^#define\s+WDT_APP_RUN_TIME\s+WDT_LRC_4S\b"),
+                          (APP_MAIN, r"^\s*wdt_init\(WDT_APP_RUN_TIME\);")):
+        if not re.search(pattern, (sdk / name).read_text(encoding="utf8", errors="replace"), re.M):
+            raise ValueError(f"Hardware watchdog configuration changed in {name}; review badge_safety.h")
     # Remove the exclusive black charge page; existing main/menu screens remain usable.
     start = ui.index("static void badge_charge_render(void)")
     end = ui.index("/* ---- BLE-updatable lock wallpaper", start)
@@ -104,7 +123,13 @@ def prepare(sdk):
                  '    badge_fonts_init();   /* optional flash font pack; built-in 14px otherwise */\n'
                  '    badge_status_build();\n\n    /* Hand the hardware buttons to LVGL:')
     ui = replace(ui, '            extern volatile u8 g_badge_adkey_kv;\n',
-                 '            extern volatile u8 g_badge_adkey_kv;\n            badge_system_poll();\n')
+                 '            extern volatile u8 g_badge_adkey_kv;\n            badge_system_poll();\n'
+                 '            badge_safety_ui_tick();   /* UI liveness watchdog */\n')
+    # Watchdog starts before the boot-time screen build and suspend (badge_safety.h):
+    # badge_lock_enter() there can wait on the LCD init semaphore without a timeout.
+    ui = replace(ui, '    /* Badge tool UI: build all screens, then boot SUSPENDED',
+                 '    badge_safety_start();   /* UI watchdog before the boot-time suspend */\n'
+                 '    /* Badge tool UI: build all screens, then boot SUSPENDED')
     ui = replace(ui, '                extern u8 get_charge_online_flag(void);\n', '')
     ui = replace(ui, 'u8 chg_now = get_charge_online_flag();', 'u8 chg_now = badge_usb_online();')
     # Claim Update before any catalogue erase; serialize with the Back callback
@@ -138,7 +163,8 @@ int badge_resources_lock_update(void)
                  '/* Wallpaper is device-local data, not an embedded application bitmap. */')
     start = ui.index('/* ---- BLE-updatable lock wallpaper')
     end = ui.index('/* ---- Lock / screensaver: display + touch OFF', start)
-    ui = ui[:start] + '#include "badge_wallpaper.h"\n#include "badge_fonts.h"\n\n' + ui[end:]
+    ui = ui[:start] + ('#include "badge_wallpaper.h"\n#include "badge_fonts.h"\n'
+                       '#define BADGE_SAFETY_IMPLEMENTATION\n#include "badge_safety.h"\n\n') + ui[end:]
     ui = replace(ui, '        const lv_img_dsc_t *wp = lock_img_resolve();\n',
                  '        const lv_img_dsc_t *wp = lock_img_resolve();\n        if (wp) {\n')
     ui = replace(ui, '        lv_obj_add_flag(img, LV_OBJ_FLAG_GESTURE_BUBBLE);\n',
@@ -157,6 +183,19 @@ extern void wdt_clear(void);
     qix = replace(qix, '    extern int qix_raw_flash_handle(u8 cmd, const u8 *p, u16 plen);', '''    extern int qix_raw_flash_handle(u8 cmd, const u8 *p, u16 plen);
     if (badge_resource_command(cmd,p,plen)) return;
     if (badge_resource_protect_raw(cmd,p,plen)) return;''')
+    # Read-only safety diagnostics (0x97 -> 0x98) work in Display and Update alike.
+    qix = replace(qix, '    extern volatile u8 g_badge_display_mode;\n',
+                  '    extern int badge_safety_command(u8 cmd, const u8 *p, u16 n);\n'
+                  '    if (cmd == 0x97) { badge_safety_command(cmd, p, plen); return; }\n'
+                  '    extern volatile u8 g_badge_display_mode;\n')
+    qix += '''
+#ifdef CONFIG_BADGE_MENU
+void badge_safety_reply(const u8 *data, u16 len)
+{
+    qix_send_frame(0x98, data, len);
+}
+#endif
+'''
     # A disconnected uploader must BEGIN again, never inherit a stale write window.
     qix = replace(qix, 'void qix_ota_server_on_disconnect(void)\n{',
                    'void badge_resource_abort(void);\nvoid qix_ota_server_on_disconnect(void)\n{\n'
