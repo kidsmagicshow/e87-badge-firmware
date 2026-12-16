@@ -113,3 +113,7 @@ diagnostics: `python -m qix_ble.safety ADDRESS` with SWAMI or Update open.
 After 5 minutes without touch, keys or a new card the badge switches off the screen and
 Bluetooth; holding a button for 1 s wakes it (short presses are ignored). The Update screen and uploads never auto-sleep.
 Status: see `docs/hypotheses.md`, 2026-12-16; not yet tested on hardware.
+
+Settings -> Power off (experimental) uses the SDK soft power-off. "Test (3 min)" also arms the
+RTC alarm as a second wake source. Hold a button to start the badge. If neither starts it,
+plug in USB; the last resort is disconnecting the battery.
