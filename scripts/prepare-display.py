@@ -158,6 +158,13 @@ def prepare(sdk):
                     while (g_badge_adkey_kv != NO_KEY) { os_time_dly(2); }  /* wait for release */
                 }""", """                if (g_badge_adkey_kv != NO_KEY) {
                     u8 wake_kv = g_badge_adkey_kv;   /* SWAMI: Button 2 wakes straight into SWAMI */
+                    u32 wake_t0 = timer_get_ms();
+                    /* Wake only on a hold, so a press in a pocket or bag does nothing. */
+                    while (g_badge_adkey_kv != NO_KEY && (u32)(timer_get_ms() - wake_t0) < BD_WAKE_HOLD_MS) {
+                        wake_kv = g_badge_adkey_kv;
+                        os_time_dly(2);
+                    }
+                    if (g_badge_adkey_kv == NO_KEY) { continue; }   /* released early: stay asleep */
                     badge_lock_wake();
                     while (g_badge_adkey_kv != NO_KEY) { os_time_dly(2); }  /* wait for release */
                     if (wake_kv == KEY_AD_NUM1) { display_open_cb(NULL); }

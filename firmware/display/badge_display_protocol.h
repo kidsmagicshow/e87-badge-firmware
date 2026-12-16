@@ -114,6 +114,7 @@ static int bd_decode(const uint8_t *p, unsigned n, bd_request *out)
  * Returns 1 = sleep now, -1 = in use or exempt (restart the countdown), 0 = keep counting.
  * Never while the Update screen is open or an upload is writing flash. */
 #define BD_AUTO_SLEEP_MS (5u * 60u * 1000u)
+#define BD_WAKE_HOLD_MS 1000u   /* asleep: hold a button this long to wake */
 static inline int bd_auto_sleep(uint32_t inactive_ms, int key_down, int update_screen, int update_active)
 {
     if (key_down || update_screen || update_active) return -1;

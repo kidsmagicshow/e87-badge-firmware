@@ -111,5 +111,5 @@ overlay manifest and generated private blobs must not be added to Git.
 chip when the UI loop stalls for about a minute (exempt on the Update screen). Read-only
 diagnostics: `python -m qix_ble.safety ADDRESS` with SWAMI or Update open.
 After 5 minutes without touch, keys or a new card the badge switches off the screen and
-Bluetooth; a button wakes it. The Update screen and uploads never auto-sleep.
+Bluetooth; holding a button for 1 s wakes it (short presses are ignored). The Update screen and uploads never auto-sleep.
 Status: see `docs/hypotheses.md`, 2026-12-16; not yet tested on hardware.

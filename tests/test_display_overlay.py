@@ -53,6 +53,8 @@ def test_applies_then_is_idempotent_and_checkable(sdk):
     assert "g_on_update_scr, g_badge_update_active);" in loop
     wake = ui[ui.index("static void badge_lock_wake(void)"):ui.index("/* Any swipe on the lock image")]
     assert wake.count("lv_disp_trig_activity(NULL);") == 1
+    # Asleep: the hold check and the early-release exit come before the wake.
+    assert loop.index("< BD_WAKE_HOLD_MS)") < loop.index("released early: stay asleep") < loop.index("badge_lock_wake();")
     assert (sdk / overlay.UI).with_name("badge_display_ui.h").is_file()
     qix = (sdk / overlay.QIX).read_text(encoding="utf8")
     assert qix.index("if (g_badge_display_mode)") < qix.index("if (qix_raw_flash_handle(")
