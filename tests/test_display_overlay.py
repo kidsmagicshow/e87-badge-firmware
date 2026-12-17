@@ -53,13 +53,6 @@ def test_applies_then_is_idempotent_and_checkable(sdk):
     assert "g_on_update_scr, g_badge_update_active);" in loop
     wake = ui[ui.index("static void badge_lock_wake(void)"):ui.index("/* Any swipe on the lock image")]
     assert wake.count("lv_disp_trig_activity(NULL);") == 1
-    # Power off: own confirm screen, served by the main loop, never during Update.
-    assert '#include "badge_display_ui.h"\n#include "badge_poweroff.h"' in ui
-    assert "lv_obj_add_event_cb(po, bp_open_cb" in ui and ui.count("badge_power_off(kind);") == 1
-    power = (sdk / overlay.UI).with_name("badge_poweroff.h").read_text(encoding="utf8")
-    body = power[power.index("static void badge_power_off("):]
-    assert body.index("g_badge_update_active || g_on_update_scr || badge_usb_online()") < body.index("ble_off();") \
-        < body.index("p33_io_wakeup_enable(BP_KEY_PIN, 1);") < body.index("power_set_soft_poweroff();")
     # Asleep: the hold check and the early-release exit come before the wake.
     assert loop.index("< BD_WAKE_HOLD_MS)") < loop.index("released early: stay asleep") < loop.index("badge_lock_wake();")
     assert (sdk / overlay.UI).with_name("badge_display_ui.h").is_file()

@@ -128,7 +128,7 @@ def prepare(sdk):
     ui = replace(ui, "volatile u8 g_badge_mouse_mode;", "volatile u8 g_badge_mouse_mode;\nextern volatile u8 g_badge_display_mode;")
     ui = replace(ui, "    g_ble_want_on = 0;\n    ble_module_enable(0);",
                  "    g_ble_want_on = 0;\n    g_badge_display_mode = 0; /* includes USB/charge exits */\n    ble_module_enable(0);")
-    ui = replace(ui, "static void badge_menu_build(void)\n{", MARK + '\n#include "badge_display_ui.h"\n#include "badge_poweroff.h"\n\nstatic void badge_menu_build(void)\n{')
+    ui = replace(ui, "static void badge_menu_build(void)\n{", MARK + '\n#include "badge_display_ui.h"\n\nstatic void badge_menu_build(void)\n{')
     ui = replace(ui, "static const char *const items[4]", "static const char *const items[5]")
     ui = replace(ui, '"Bluetooth Spoofing", "Bluetooth Mouse", "Bluetooth Scanner", "Settings"',
                  '"Bluetooth Spoofing", "Bluetooth Mouse", "Bluetooth Scanner", "Settings", "SWAMI"')
@@ -180,11 +180,6 @@ def prepare(sdk):
                     bd_sleep_req = 1;
                 }
             }
-            if (bp_request) {     /* Settings -> Power off; does not return when it works */
-                u8 kind = bp_request;
-                bp_request = 0;
-                badge_power_off(kind);
-            }
             if (bd_sleep_req) {   /* SWAMI: Button 1 = sleep (LCD ops belong to this loop, not a callback) */
                 bd_sleep_req = 0;
                 while (g_badge_adkey_kv != NO_KEY) { os_time_dly(2); }
@@ -192,22 +187,6 @@ def prepare(sdk):
                 continue;
             }
             /* Not suspended: edge-detect the two hardware buttons for lock control.""")
-    # Settings: "Power off" between Brightness and Back (experimental, owner-approved).
-    ui = replace(ui, "static lv_obj_t *g_settings_btns[3];", "static lv_obj_t *g_settings_btns[4];")
-    ui = replace(ui, "    lv_group_add_obj(g_kp_group, g_settings_btns[2]);\n",
-                 "    lv_group_add_obj(g_kp_group, g_settings_btns[3]);\n    lv_group_add_obj(g_kp_group, g_settings_btns[2]);\n")
-    ui = replace(ui, "lv_obj_align(up, LV_ALIGN_TOP_MID, 0, 110);", "lv_obj_align(up, LV_ALIGN_TOP_MID, 0, 66);")
-    ui = replace(ui, "lv_obj_align(br, LV_ALIGN_TOP_MID, 0, 185);", "lv_obj_align(br, LV_ALIGN_TOP_MID, 0, 134);")
-    ui = replace(ui, "        lv_obj_t *sb = g_settings_btns[2] = lv_btn_create(g_settings_scr);\n",
-                 """        lv_obj_t *po = g_settings_btns[3] = lv_btn_create(g_settings_scr);
-        lv_obj_set_size(po, 260, 60);
-        lv_obj_align(po, LV_ALIGN_TOP_MID, 0, 202);
-        lv_obj_add_event_cb(po, bp_open_cb, LV_EVENT_SHORT_CLICKED, NULL);
-        lv_obj_t *pol = lv_label_create(po);
-        lv_label_set_text(pol, "Power off");
-        lv_obj_center(pol);
-        lv_obj_t *sb = g_settings_btns[2] = lv_btn_create(g_settings_scr);
-""")
     # A wake starts a fresh auto-sleep countdown: the idle time grew during the sleep.
     ui = replace(ui, "    g_badge_locked = 0;           /* the main loop resumes -> renders the lock image */\n",
                  "    g_badge_locked = 0;           /* the main loop resumes -> renders the lock image */\n"
@@ -243,7 +222,7 @@ void badge_display_reply(const u8 *data, u16 len)
 #endif
 """
     # Validate every replacement before touching any SDK file.
-    for name in ("badge_display_protocol.h", "badge_display_ui.h", "badge_swami_font.h", "badge_poweroff.h"):
+    for name in ("badge_display_protocol.h", "badge_display_ui.h", "badge_swami_font.h"):
         (ROOT / "firmware/display" / name).read_bytes()
     (sdk / UI).write_text(ui, encoding="utf8", newline="\n")
     (sdk / QIX).write_text(qix, encoding="utf8", newline="\n")
@@ -253,7 +232,7 @@ void badge_display_reply(const u8 *data, u16 len)
 
 def refresh_headers(sdk):
     names = [UI, QIX]
-    for name in ("badge_display_protocol.h", "badge_display_ui.h", "badge_swami_font.h", "badge_poweroff.h"):
+    for name in ("badge_display_protocol.h", "badge_display_ui.h", "badge_swami_font.h"):
         target = (sdk / UI).with_name(name)
         target.write_bytes((ROOT / "firmware/display" / name).read_bytes())
         names.append(target.relative_to(sdk).as_posix())

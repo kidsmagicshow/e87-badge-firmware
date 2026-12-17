@@ -28,6 +28,13 @@ as an experiment; the owner accepts disconnecting the battery if it does not sta
 | Waiting for release and re-arming PB7 as a digital input with 100K lets a button start the badge after soft power-off | open | `badge_poweroff.h` (swami-v12, Settings -> Power off). Test: "Test (3 min)", wait 30 s, hold a button; it must start well before 3 min. If only the RTC alarm starts it, the key wake still fails. |
 | The chip wakes but the panel is not re-initialised | open | Same picture as after the PMU reset on 2026-12-14: backlight, no image. |
 
+Result, 2026-12-17 (swami-v12, hardware, owner's report): "Power off" was used without "Test", so no
+RTC alarm was armed. Holding a button did not light the screen; the charger and holding both buttons
+did not either, and a Mac scan did not see the badge. Reconnecting the battery restored it.
+The hold was up to 10 s on our instruction, which can itself trigger the 8 s PMU reset (2026-12-14),
+so this does not show whether the chip woke. No backlight was seen, unlike on 2026-12-14.
+In practice the 100K re-arm did not give a usable button start. The control was removed after v12.
+
 ## 2026-12-15: can the E87 really power off and turn back on with a button?
 
 Question: the custom firmware has no power-off, only a screen-off sleep with the CPU running.
